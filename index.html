@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>簽證天數計算器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: rules + stay log on the left, live result and rolling-usage chart on the right; stacks to one column on phones. */
+:root {
+  --bg: #f2f5f7;
+  --panel: #ffffff;
+  --line: #d9e0e5;
+  --ink: #15222c;
+  --muted: #5b6b77;
+  --accent: #0c6b8a;
+  --accent-soft: #dcedf3;
+  --ok: #1f7a4d;
+  --ok-soft: #dff1e7;
+  --warn: #a8620a;
+  --warn-soft: #fbecd2;
+  --bad: #b3261e;
+  --bad-soft: #fadedb;
+  --plan: #c9780b;
+  --font-display: "Space Grotesk", "Noto Sans TC", system-ui, sans-serif;
+  --font-body: "Inter", "Noto Sans TC", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1a22; --panel: #16242e; --line: #2a3b47; --ink: #e6eef3; --muted: #9bb0bd;
+    --accent: #5cc0de; --accent-soft: #17394a; --ok: #5ed39a; --ok-soft: #153a2a;
+    --warn: #f0b45a; --warn-soft: #43320f; --bad: #ff8a80; --bad-soft: #4a1f1c; --plan: #f0a53a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1a22; --panel: #16242e; --line: #2a3b47; --ink: #e6eef3; --muted: #9bb0bd;
+  --accent: #5cc0de; --accent-soft: #17394a; --ok: #5ed39a; --ok-soft: #153a2a;
+  --warn: #f0b45a; --warn-soft: #43320f; --bad: #ff8a80; --bad-soft: #4a1f1c; --plan: #f0a53a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+  padding-block: 28px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+h1 { font-size: 1.7rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.05rem; }
+.lede { color: var(--muted); margin: 6px 0 0; max-width: 62ch; }
+.grid { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 100px; min-width: 0; }
+label, .lab { font-size: 0.78rem; color: var(--muted); letter-spacing: 0.04em; }
+input[type="number"], input[type="date"] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; min-width: 0; }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 8px 12px; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+button.chip { font-size: 0.82rem; padding: 5px 10px; color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.hint { font-size: 0.8rem; color: var(--muted); margin: 0; }
+.err { color: var(--bad); font-size: 0.85rem; min-height: 1.2em; margin: 0; }
+.stays { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.stay { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.stay .d { font-variant-numeric: tabular-nums; min-width: 0; }
+.stay .n { color: var(--muted); font-size: 0.82rem; }
+.stay button { padding: 3px 9px; font-size: 0.8rem; color: var(--muted); }
+.tag { display: inline-block; font-size: 0.72rem; padding: 1px 7px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); margin-left: 6px; }
+.status { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 10px; border: 1px solid transparent; flex-wrap: wrap; }
+.status.ok { background: var(--ok-soft); color: var(--ok); }
+.status.warn { background: var(--warn-soft); color: var(--warn); }
+.status.bad { background: var(--bad-soft); color: var(--bad); }
+.big { font-family: var(--font-display); font-weight: 700; font-size: 3.2rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.status .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.status .t b { font-size: 1.02rem; }
+.status .t span { font-size: 0.88rem; opacity: 0.9; }
+.bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.kv div { background: var(--bg); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.kv b { font-family: var(--font-display); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.plan-out { padding: 12px 14px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); display: flex; flex-direction: column; gap: 3px; }
+.plan-out b { font-family: var(--font-display); font-size: 1.15rem; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 500; color: var(--muted); font-size: 0.78rem; }
+.chart { overflow-x: auto; }
+svg { display: block; width: 100%; min-width: 560px; height: auto; }
+svg text { fill: var(--muted); font-family: var(--font-body); font-size: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.82rem; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 3px; margin-right: 6px; vertical-align: middle; }
+ul.msgs { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 3px; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>簽證天數計算器</h1>
+    <p class="lede">輸入每次入境與離境日期，依滾動式視窗計算已用天數、剩餘天數，以及下一次最多能停留幾天。入境日與離境日都算一天。</p>
+  </header>
+
+  <div class="grid">
+    <div class="col">
+      <section class="panel" aria-labelledby="h-rules">
+        <h2 id="h-rules">規則</h2>
+        <div class="row">
+          <div class="field"><label for="total">視窗內可停留</label><input id="total" type="number" min="1" max="365" value="180"></div>
+          <div class="field"><label for="win">滾動視窗（天）</label><input id="win" type="number" min="2" max="730" value="365"></div>
+          <div class="field"><label for="single">單次上限</label><input id="single" type="number" min="1" max="365" value="90"></div>
+        </div>
+        <div class="row">
+          <button class="chip" type="button" id="p1">180 / 365 / 90</button>
+          <button class="chip" type="button" id="p2">申根 90 / 180 / 90</button>
+        </div>
+        <p class="hint">任何一天往前數「視窗」天，已停留的總天數不可超過上限，單次連續停留也不可超過單次上限。</p>
+      </section>
+
+      <section class="panel" aria-labelledby="h-stays">
+        <h2 id="h-stays">停留紀錄</h2>
+        <ul class="stays" id="stays"></ul>
+        <form id="addForm" class="row" style="align-items:flex-end">
+          <div class="field"><label for="in">入境日</label><input id="in" type="date" required></div>
+          <div class="field"><label for="out">離境日</label><input id="out" type="date" required></div>
+          <button class="primary" type="submit">新增</button>
+        </form>
+        <p class="err" id="addErr" role="alert"></p>
+        <div class="row" id="sampleRow" hidden>
+          <span class="hint">目前是範例資料。</span>
+          <button class="chip" type="button" id="clear">清空後輸入自己的紀錄</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel" aria-labelledby="h-res">
+        <div class="row" style="align-items:flex-end;justify-content:space-between">
+          <h2 id="h-res">查詢結果</h2>
+          <div class="field" style="flex:0 1 170px"><label for="qdate">查詢日期</label><input id="qdate" type="date"></div>
+        </div>
+        <div id="status"></div>
+        <div class="bar" aria-hidden="true"><i id="barFill" style="width:0"></i></div>
+        <div class="kv" id="kv"></div>
+        <ul class="msgs" id="msgs"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="h-plan">
+        <h2 id="h-plan">下次入境規劃</h2>
+        <div class="row" style="align-items:flex-end">
+          <div class="field" style="flex:0 1 190px"><label for="plan">預計入境日</label><input id="plan" type="date"></div>
+        </div>
+        <div class="plan-out" id="planOut"></div>
+        <div class="plan-out" id="fullOut"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="h-chart">
+        <h2 id="h-chart">滾動已用天數</h2>
+        <div class="chart"><svg id="chart" viewBox="0 0 720 240" role="img" aria-label="每日滾動視窗內已用天數折線圖"></svg></div>
+        <div class="legend">
+          <span><i style="background:var(--accent)"></i>已用天數</span>
+          <span><i style="background:var(--bad)"></i>上限</span>
+          <span><i style="background:var(--plan)"></i>規劃中的停留</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="h-rel">
+        <h2 id="h-rel">天數何時釋出</h2>
+        <div class="table-scroll"><table id="rel"></table></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var DAY = 864e5;
+  var toDay = function (s) { var p = s.split('-').map(Number); return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / DAY); };
+  var iso = function (n) { return new Date(n * DAY).toISOString().slice(0, 10); };
+  var fmt = function (n) { var d = new Date(n * DAY); return d.getUTCFullYear() + '/' + (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); };
+  var $ = function (id) { return document.getElementById(id); };
+
+  var now = new Date();
+  var today = toDay(now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0'));
+
+  var state = {
+    rules: { total: 180, win: 365, single: 90 },
+    stays: [
+      { start: toDay('2026-06-10'), end: toDay('2026-08-20') },
+      { start: toDay('2026-10-05'), end: toDay('2026-11-20') }
+    ],
+    sample: true
+  };
+
+  try {
+    var saved = JSON.parse(localStorage.getItem('visa-days-v1') || 'null');
+    if (saved && saved.stays && saved.rules) { state = saved; }
+  } catch (e) {}
+  function save() { try { localStorage.setItem('visa-days-v1', JSON.stringify(state)); } catch (e) {} }
+
+  function daySet(stays) {
+    var s = new Set();
+    stays.forEach(function (st) { for (var d = st.start; d <= st.end; d++) s.add(d); });
+    return s;
+  }
+  function used(set, d, W) {
+    var c = 0;
+    for (var i = d - W + 1; i <= d; i++) if (set.has(i)) c++;
+    return c;
+  }
+  // Max days that can be stayed starting at E without breaking any rule.
+  function planStay(set, E, R) {
+    var s = new Set(set), n = 0, reason = 'single';
+    if (s.has(E)) return { n: 0, reason: 'inside' };
+    for (var i = 0; i < R.single; i++) {
+      var d = E + i;
+      if (s.has(d)) { reason = 'overlap'; break; }
+      s.add(d);
+      if (used(s, d, R.win) > R.total) { s.delete(d); reason = 'total'; break; }
+      n++;
+    }
+    return { n: n, reason: reason };
+  }
+  function earliestFull(set, from, R) {
+    for (var E = from; E <= from + R.win + R.single; E++) {
+      if (!set.has(E) && planStay(set, E, R).n >= R.single) return E;
+    }
+    return null;
+  }
+
+  function readRules() {
+    var t = parseInt($('total').value, 10), w = parseInt($('win').value, 10), s = parseInt($('single').value, 10);
+    if (!(t > 0) || !(w > 1) || !(s > 0)) return state.rules;
+    return { total: t, win: w, single: Math.min(s, t) };
+  }
+
+  function renderStays() {
+    var ul = $('stays');
+    var list = state.stays.slice().sort(function (a, b) { return a.start - b.start; });
+    state.stays = list;
+    if (!list.length) { ul.innerHTML = '<li class="hint">尚無紀錄，請在下方新增第一筆入境與離境日。</li>'; return; }
+    ul.innerHTML = list.map(function (st, i) {
+      var len = st.end - st.start + 1;
+      var over = len > state.rules.single ? '<span class="tag">超過單次上限</span>' : '';
+      return '<li class="stay"><span class="d">' + fmt(st.start) + ' – ' + fmt(st.end) + ' <span class="n">· ' + len + ' 天</span>' + over + '</span>' +
+        '<button type="button" data-del="' + i + '" aria-label="刪除這筆紀錄">刪除</button></li>';
+    }).join('');
+    $('sampleRow').hidden = !state.sample;
+  }
+
+  function render() {
+    var R = state.rules;
+    var q = toDay($('qdate').value || iso(today));
+    var set = daySet(state.stays);
+    var u = used(set, q, R.win);
+    var rem = R.total - u;
+    var cls = rem < 0 ? 'bad' : (rem <= 15 ? 'warn' : 'ok');
+    var title = rem < 0 ? '已超過上限 ' + (-rem) + ' 天' : (rem <= 15 ? '剩餘天數偏少' : '天數充足');
+    $('status').innerHTML = '<div class="status ' + cls + '"><div class="big">' + Math.max(rem, 0) + '</div><div class="t"><b>' + title + '</b><span>' +
+      fmt(q) + ' 往前 ' + R.win + ' 天內已用 ' + u + ' / ' + R.total + ' 天</span></div></div>';
+    $('barFill').style.width = Math.min(100, u / R.total * 100) + '%';
+    $('barFill').style.background = cls === 'bad' ? 'var(--bad)' : (cls === 'warn' ? 'var(--warn)' : 'var(--accent)');
+
+    var cur = state.stays.find(function (s) { return q >= s.start && q <= s.end; });
+    var kv = '<div><span class="lab">視窗起點</span><b>' + fmt(q - R.win + 1) + '</b></div>' +
+      '<div><span class="lab">已用天數</span><b>' + u + '</b></div>' +
+      '<div><span class="lab">剩餘天數</span><b>' + Math.max(rem, 0) + '</b></div>';
+    $('kv').innerHTML = kv;
+
+    var msgs = [];
+    if (cur) {
+      var k = q - cur.start + 1, last = q, s2 = new Set(set);
+      for (var d = q + 1; d <= cur.start + R.single - 1; d++) {
+        if (s2.has(d)) { last = d; continue; }
+        s2.add(d);
+        if (used(s2, d, R.win) > R.total) break;
+        last = d;
+      }
+      msgs.push('查詢日在這次停留的第 ' + k + ' 天，最晚可停留到 ' + fmt(last) + '（單次上限 ' + R.single + ' 天）。');
+    }
+    state.stays.forEach(function (st) {
+      var len = st.end - st.start + 1;
+      if (len > R.single) msgs.push(fmt(st.start) + ' 起的停留長達 ' + len + ' 天，超過單次上限 ' + R.single + ' 天。');
+    });
+    var bad = null;
+    Array.from(set).sort(function (a, b) { return a - b; }).some(function (d) { if (used(set, d, R.win) > R.total) { bad = d; return true; } return false; });
+    if (bad !== null) msgs.push('從 ' + fmt(bad) + ' 起，滾動視窗內的天數已超過 ' + R.total + ' 天。');
+    $('msgs').innerHTML = msgs.map(function (m) { return '<li>' + m + '</li>'; }).join('');
+
+    // planner
+    var E = toDay($('plan').value || iso(today));
+    var pl = planStay(set, E, R);
+    var out;
+    if (pl.reason === 'inside') out = '<span class="lab">預計入境日已在既有停留期間內</span><b>請改選其他日期</b>';
+    else if (pl.n === 0) out = '<span class="lab">' + fmt(E) + ' 入境</span><b>當天無法入境</b><span>滾動視窗內的天數已滿。</span>';
+    else {
+      var why = pl.reason === 'total' ? '受視窗總天數限制' : (pl.reason === 'overlap' ? '之後已有另一筆停留' : '受單次上限限制');
+      out = '<span class="lab">' + fmt(E) + ' 入境</span><b>最多可停留 ' + pl.n + ' 天，最晚 ' + fmt(E + pl.n - 1) + ' 離境</b><span>' + why + '</span>';
+    }
+    $('planOut').innerHTML = out;
+    var ef = earliestFull(set, q, R);
+    $('fullOut').innerHTML = ef === null ? '<span class="lab">近期內無法住滿 ' + R.single + ' 天</span>' :
+      '<span class="lab">從查詢日起，最早可住滿 ' + R.single + ' 天的入境日</span><b>' + fmt(ef) + '</b>';
+
+    // release table
+    var rows = state.stays.filter(function (st) { return st.end + R.win > q; }).map(function (st) {
+      var from = Math.max(st.start + R.win, q + 1), to = st.end + R.win;
+      var n = to - from + 1;
+      return '<tr><td>' + fmt(st.start) + ' – ' + fmt(st.end) + '</td><td>' + fmt(from) + ' – ' + fmt(to) + '</td><td>' + n + ' 天</td></tr>';
+    }).join('');
+    $('rel').innerHTML = '<thead><tr><th>停留期間</th><th>逐日釋出期間</th><th>尚待釋出</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="3" class="hint">查詢日之後沒有等待釋出的天數。</td></tr>') + '</tbody>';
+
+    drawChart(set, q, R, E, pl);
+  }
+
+  function drawChart(set, q, R, E, pl) {
+    var W = 720, H = 240, L = 36, Rm = 12, T = 12, B = 28;
+    var x0 = q - R.win, x1 = q + 150;
+    var planSet = new Set(set);
+    for (var i = 0; i < pl.n; i++) planSet.add(E + i);
+    var vals = [], maxV = R.total;
+    for (var d = x0; d <= x1; d++) { var v = used(planSet, d, R.win); vals.push(v); if (v > maxV) maxV = v; }
+    var yMax = Math.ceil((maxV + 5) / 10) * 10;
+    var X = function (d) { return L + (d - x0) / (x1 - x0) * (W - L - Rm); };
+    var Y = function (v) { return T + (1 - v / yMax) * (H - T - B); };
+    var g = '';
+    // current window shading
+    g += '<rect x="' + X(q - R.win + 1) + '" y="' + T + '" width="' + (X(q) - X(q - R.win + 1)) + '" height="' + (H - T - B) + '" fill="var(--accent-soft)" opacity="0.55"/>';
+    [0, 0.5, 1].forEach(function (f) {
+      var v = Math.round(R.total * f);
+      g += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="var(--line)" fill="none"/>';
+      g += '<text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+    });
+    g += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + Y(R.total) + '" y2="' + Y(R.total) + '" stroke="var(--bad)" stroke-dasharray="5 4" fill="none"/>';
+    // month ticks
+    var seen = {};
+    for (var dd = x0; dd <= x1; dd++) {
+      var dt = new Date(dd * DAY);
+      if (dt.getUTCDate() === 1) {
+        var m = dt.getUTCMonth() + 1;
+        if (m % 2 === 1 || (x1 - x0) < 300) {
+          g += '<text x="' + X(dd) + '" y="' + (H - 8) + '" text-anchor="middle">' + (m === 1 ? dt.getUTCFullYear() + '/1' : m + '月') + '</text>';
+        }
+      }
+    }
+    // stay bands
+    state.stays.forEach(function (st) {
+      if (st.end < x0 || st.start > x1) return;
+      g += '<rect x="' + X(Math.max(st.start, x0)) + '" y="' + (H - B - 6) + '" width="' + Math.max(2, X(Math.min(st.end, x1) + 1) - X(Math.max(st.start, x0))) + '" height="6" fill="var(--accent)" opacity="0.85"/>';
+    });
+    if (pl.n > 0) g += '<rect x="' + X(E) + '" y="' + (H - B - 6) + '" width="' + Math.max(2, X(E + pl.n) - X(E)) + '" height="6" fill="var(--plan)"/>';
+    // line
+    var pts = vals.map(function (v, i) { return X(x0 + i).toFixed(1) + ',' + Y(v).toFixed(1); }).join(' ');
+    g += '<polyline points="' + pts + '" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>';
+    // today marker
+    var qv = used(planSet, q, R.win);
+    g += '<line x1="' + X(q) + '" x2="' + X(q) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--ink)" stroke-dasharray="2 3" fill="none"/>';
+    g += '<circle cx="' + X(q) + '" cy="' + Y(qv) + '" r="4" fill="var(--accent)" stroke="var(--panel)" stroke-width="2"/>';
+    g += '<text x="' + (X(q) + 6) + '" y="' + (T + 10) + '">查詢日 ' + fmt(q) + '</text>';
+    $('chart').innerHTML = g;
+  }
+
+  function bindRules() {
+    state.rules = readRules(); save(); renderStays(); render();
+  }
+
+  $('stays').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-del]');
+    if (!b) return;
+    state.stays.splice(parseInt(b.getAttribute('data-del'), 10), 1);
+    save(); renderStays(); render();
+  });
+  $('addForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = $('in').value, b = $('out').value, err = $('addErr');
+    if (!a || !b) { err.textContent = '請填入入境日與離境日。'; return; }
+    var s = toDay(a), t = toDay(b);
+    if (t < s) { err.textContent = '離境日不能早於入境日。'; return; }
+    err.textContent = '';
+    if (state.sample) { state.stays = []; state.sample = false; }
+    state.stays.push({ start: s, end: t });
+    $('in').value = ''; $('out').value = '';
+    save(); renderStays(); render();
+  });
+  $('clear').addEventListener('click', function () { state.stays = []; state.sample = false; save(); renderStays(); render(); });
+  ['total', 'win', 'single'].forEach(function (id) { $(id).addEventListener('input', bindRules); });
+  $('p1').addEventListener('click', function () { $('total').value = 180; $('win').value = 365; $('single').value = 90; bindRules(); });
+  $('p2').addEventListener('click', function () { $('total').value = 90; $('win').value = 180; $('single').value = 90; bindRules(); });
+  $('qdate').addEventListener('input', render);
+  $('plan').addEventListener('input', render);
+
+  $('total').value = state.rules.total; $('win').value = state.rules.win; $('single').value = state.rules.single;
+  $('qdate').value = iso(today); $('plan').value = iso(today);
+  renderStays(); render();
+})();
+</script>
+
+</body>
+</html>
